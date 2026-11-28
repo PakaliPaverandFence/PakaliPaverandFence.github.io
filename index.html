@@ -256,6 +256,15 @@ dialog::backdrop{background:rgba(20,25,10,.5)}
     <button class="btn small" id="btnAddExtra" type="button">+ Add extra cost</button>
   </section>
 
+  <section class="card">
+    <h2><span class="n">$</span>Down payment</h2>
+    <div class="row2">
+      <div><label class="f" for="depPct">Down payment %</label><input type="number" id="depPct" inputmode="decimal" min="0" max="100" step="1"></div>
+      <div><label class="f">Amount</label><input type="text" id="depAmt" readonly tabindex="-1"></div>
+    </div>
+    <p class="hint">Starts at the standard (⚙︎ Settings). Change it for this quote only; the rest is due on the day of installation.</p>
+  </section>
+
   <div class="totalbox" aria-live="polite">
     <div>Total<small id="depositLine">50% deposit: $0.00</small></div>
     <b id="grandTotal">$0.00</b>
@@ -422,6 +431,7 @@ const extras=()=>[...document.querySelectorAll('#extras .extra')].map(r=>({desc:
 $('btnAddExtra').addEventListener('click',()=>{addExtra();document.querySelector('#extras .extra:last-child .xdesc').focus()});
 
 /* ---------- Totals ---------- */
+const depPct=()=>{const v=$('depPct').value;const n=v===''?num(S.dep):num(v);return Math.max(0,Math.min(100,n))};
 function lines(){
   const out=[];
   for(const k of Object.keys(SVC)){
@@ -436,7 +446,7 @@ function recalc(){
   for(const k of Object.keys(SVC)) $(SVC[k].line).textContent=money(num($(SVC[k].qty).value)*num($(SVC[k].rate).value));
   const t=lines().reduce((a,l)=>a+l.total,0);
   $('grandTotal').textContent=money(t);
-  $('depositLine').textContent=`${num(S.dep)}% deposit: ${money(t*num(S.dep)/100)}`;
+  $('depositLine').textContent=`${depPct()}% deposit: ${money(t*depPct()/100)}`;$('depAmt').value=money(t*depPct()/100);
   save();
 }
 document.addEventListener('input',e=>{if(!e.target.closest('dialog'))recalc()});
@@ -446,7 +456,7 @@ $('pvPattern').addEventListener('change',save);
 let lang='en';
 function snapshot(){
   const o={name:$('clientName').value,addr:$('clientAddr').value,no:$('quoteNo').value,date:$('quoteDate').value,color,lang,
-    pattern:$('pvPattern').value,border:$('pvBorder').checked,extras:extras(),svc:{}};
+    pattern:$('pvPattern').value,border:$('pvBorder').checked,extras:extras(),svc:{},dep:$('depPct').value};
   for(const k of Object.keys(SVC))o.svc[k]={on:isOn(k),qty:$(SVC[k].qty).value,rate:$(SVC[k].rate).value};
   o.where={pv:$('pvWhere').value,tg:$('tgWhere').value,fn:$('fnWhere').value};
   return o;
@@ -457,7 +467,7 @@ function nextNo(){const l=store.get(NUMKEY);return l&&num(l)?String(num(l)+1):''
 function load(o){
   $('clientName').value=o.name||'';$('clientAddr').value=o.addr||'';$('quoteNo').value=o.no||'';$('quoteDate').value=o.date||todayStr();
   color=o.color||'sierra';paintSwatches();setLang(o.lang||'en',true);
-  $('pvPattern').value=o.pattern||'random';$('pvBorder').checked=!!o.border;
+  $('pvPattern').value=o.pattern||'random';$('pvBorder').checked=!!o.border;$('depPct').value=o.dep!==undefined&&o.dep!==''?o.dep:S.dep;
   for(const k of Object.keys(SVC)){
     const s=(o.svc||{})[k]||{};const cb=document.querySelector(`[data-svc="${k}"]`);
     cb.checked=!!s.on;$(SVC[k].box).classList.toggle('on',cb.checked);
@@ -490,12 +500,13 @@ $('btnSettings').addEventListener('click',()=>{
 });
 dlg.addEventListener('close',()=>{
   if(dlg.returnValue!=='save')return;
-  const old={pv:S.pv,tg:S.tg,fn:S.fn};
+  const old={pv:S.pv,tg:S.tg,fn:S.fn,dep:S.dep};
   S.key=$('setKey').value.trim();S.pv=num($('setPv').value);S.tg=num($('setTg').value);S.fn=num($('setFn').value);
   S.dep=num($('setDep').value)||50;
   saveSettings();
   // Update any price that was still on the old standard
   for(const k of Object.keys(SVC)){const i=$(SVC[k].rate);if(num(i.value)===num(old[SVC[k].def])||!i.value)i.value=S[SVC[k].def]}
+  if(num($('depPct').value)===num(old.dep)||$('depPct').value==='')$('depPct').value=S.dep;
   recalc();
 });
 
@@ -714,7 +725,7 @@ const T={
 };
 const fmtQty=q=>q.toLocaleString('en-US',{maximumFractionDigits:2});
 function sheetsHtml(){
-  const t=T[lang];const L=lines();const tot=L.reduce((a,l)=>a+l.total,0);const dep=num(S.dep);
+  const t=T[lang];const L=lines();const tot=L.reduce((a,l)=>a+l.total,0);const dep=depPct();
   const c=COLORS.find(x=>x.id===color).name;
   const rowsHtml=L.map(l=>{
     let p,d,q;
